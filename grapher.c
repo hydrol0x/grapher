@@ -6,9 +6,10 @@
 #include <math.h>
 #include <stdbool.h>
 
-#define WIDTH_SCALE_FACTOR 2
+#define WIDTH_SCALE_FACTOR 2 
 #define HEIGHT_SCALE_FACTOR 1
-#define COORDINATE_SCALE 1
+#define GX_SCALE .2
+#define GY_SCALE .1
 
 #define COORD_WIDTH 25 
 #define COORD_HEIGHT 25 
@@ -177,9 +178,10 @@ void mark_at(Sb *buf, int x,int y){
 
 
 void graph(Sb *buf, double (*f)(double x)) {
-    for (int x=-COORD_WIDTH/2; x<=COORD_HEIGHT/2; x++) {
+    for (double x=-COORD_WIDTH*GX_SCALE/2; x<COORD_HEIGHT*GX_SCALE/2; x+=1*GX_SCALE) {
         double y=f(x);
-        mark_at(buf,roundf(x),roundf(y));
+        printf("markat (%f, %f)\n" ,(x),(y));
+        mark_at(buf,(int)roundf(x/GX_SCALE),(int)roundf(y/GY_SCALE));
     }
 }
 
@@ -228,10 +230,12 @@ void reset_pos(Sb *buf){
 }
 
 
-double f(double x) { return sqrt(x*x); }
+//jdouble f(double x) { return exp(-pow(x,2.0)/2.0); }
+double f(double x) { return exp(-pow(x,2.0)); }
 
 #define EPS 1
 bool h(double x, double y) { return fabs(9-(x*x + y*y))<=EPS; }
+bool k(double x, double y) { return x==-9 || y==-8; }
 int main() {
     printf("\n\r");
     Sb buf={0};
@@ -239,9 +243,11 @@ int main() {
     axes(&buf);
     bounding_box(&buf);
     graph(&buf, f);
-    implicit_graph(&buf, h);
+    //implicit_graph(&buf, h);
+    //implicit_graph(&buf, k);
     //test_print(&buf, 1, 1);
     reset_pos(&buf);
     draw(&buf);
     printf("\n\r");
+    printf("X range: [%f, %f]; Y range: [%f, %f]\n", -COORD_WIDTH*GX_SCALE/2.0, COORD_WIDTH*GX_SCALE/2.0, -COORD_HEIGHT*GY_SCALE/2.0, COORD_HEIGHT*GY_SCALE/2.0);
 }
