@@ -6,10 +6,10 @@
 #include <math.h>
 #include <stdbool.h>
 
-#define WIDTH_SCALE_FACTOR 2 
-#define HEIGHT_SCALE_FACTOR 1
-#define GX_SCALE .2
-#define GY_SCALE .1
+#define WIDTH_SCALE_FACTOR 2   // These are visual scale factors  
+#define HEIGHT_SCALE_FACTOR 1  // These are visual scale factors
+#define GX_SCALE .2            // These are graph zoom scale factor             
+#define GY_SCALE .1            // These are graph zoom scale factor
 
 #define COORD_WIDTH 25 
 #define COORD_HEIGHT 25 
@@ -107,6 +107,7 @@ int getCursorPosition(int *row, int *col) {
 void axes(Sb *buf) {
     space(buf, (TERM_HEIGHT-1)/2);
 
+    append("\033[38;5;248m", strlen("\033[38;5;248m"));
     for (int i=0; i<TERM_WIDTH; i++) {
         append("-", 1);
     }
@@ -119,8 +120,8 @@ void axes(Sb *buf) {
         up(buf, 1);
         back(buf, 1);
     }
+    append("\033[0m",strlen("\033[0m"));
     //reset();
-    //append("\r\n",2);
 }
 
 
@@ -173,14 +174,13 @@ void mark_at(Sb *buf, int x,int y){
         return; // out of bounds
     }
     move(buf, termx,termy);
-    append("•",3);
+    append("∙",3);
 }
 
 
 void graph(Sb *buf, double (*f)(double x)) {
     for (double x=-COORD_WIDTH*GX_SCALE/2; x<COORD_HEIGHT*GX_SCALE/2; x+=1*GX_SCALE) {
         double y=f(x);
-        printf("markat (%f, %f)\n" ,(x),(y));
         mark_at(buf,(int)roundf(x/GX_SCALE),(int)roundf(y/GY_SCALE));
     }
 }
@@ -230,9 +230,8 @@ void reset_pos(Sb *buf){
 }
 
 
-//jdouble f(double x) { return exp(-pow(x,2.0)/2.0); }
-double f(double x) { return exp(-pow(x,2.0)); }
 
+double f(double x) { return exp(-pow(x,2.0)); }
 #define EPS 1
 bool h(double x, double y) { return fabs(9-(x*x + y*y))<=EPS; }
 bool k(double x, double y) { return x==-9 || y==-8; }
@@ -243,8 +242,8 @@ int main() {
     axes(&buf);
     bounding_box(&buf);
     graph(&buf, f);
-    //implicit_graph(&buf, h);
-    //implicit_graph(&buf, k);
+    implicit_graph(&buf, h);
+    implicit_graph(&buf, k);
     //test_print(&buf, 1, 1);
     reset_pos(&buf);
     draw(&buf);
