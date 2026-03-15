@@ -4,14 +4,16 @@
 #include <unistd.h>
 #include <termios.h>
 #include <math.h>
+#include <stdbool.h>
 
 #define WIDTH_SCALE_FACTOR 2
 #define HEIGHT_SCALE_FACTOR 1
+#define COORDINATE_SCALE 1
 
-#define RAW_WIDTH 20 
-#define RAW_HEIGHT 20
-#define HEIGHT ((RAW_HEIGHT * HEIGHT_SCALE_FACTOR) | 1) // ensure width is scaled correctly and odd
-#define WIDTH ((RAW_WIDTH * WIDTH_SCALE_FACTOR) | 1) // ensure width is scaled correctly and odd
+#define COORD_WIDTH 25 
+#define COORD_HEIGHT 25 
+#define TERM_HEIGHT ((COORD_HEIGHT * HEIGHT_SCALE_FACTOR) | 1) // ensure width is scaled correctly and odd
+#define TERM_WIDTH ((COORD_WIDTH * WIDTH_SCALE_FACTOR) | 1) // ensure width is scaled correctly and odd
 
 #define VEC_INIT_CAPACITY 256
 
@@ -72,9 +74,7 @@ void move(Sb *buf, int x, int y) {
     if (len>0) append(s, len);
 }
 
-#define X_0 WIDTH/2
-#define Y_0 HEIGHT/2
-#define reset() append("\r",1);down(buf, HEIGHT+1);
+#define reset() append("\r",1);down(buf, TERM_HEIGHT+1);
 #define ORIGIN g.o_x, g.o_y 
 
 void space(Sb *buf, int n) {
@@ -104,16 +104,16 @@ int getCursorPosition(int *row, int *col) {
 
 
 void axes(Sb *buf) {
-    space(buf, (HEIGHT-1)/2);
+    space(buf, (TERM_HEIGHT-1)/2);
 
-    for (int i=0; i<WIDTH; i++) {
+    for (int i=0; i<TERM_WIDTH; i++) {
         append("-", 1);
     }
-    space(buf, (HEIGHT)/2);
+    space(buf, (TERM_HEIGHT)/2);
 
     // cursor is now at bottom left
-    forward(buf, (WIDTH-1)/2);
-    for (int i=HEIGHT; i>0; i--){
+    forward(buf, (TERM_WIDTH-1)/2);
+    for (int i=TERM_HEIGHT; i>0; i--){
         append("|",1);
         up(buf, 1);
         back(buf, 1);
@@ -122,12 +122,10 @@ void axes(Sb *buf) {
     //append("\r\n",2);
 }
 
-int fn(int x){
-    return 2;
-}
+
 
 void draw(Sb *buf) {
-    printf("%.*s", (int)buf->len, buf->items);
+    write(STDOUT_FILENO, buf->items,buf->len);
     buf->len=0;
 }
 
@@ -147,8 +145,8 @@ int getTermCoords(int graphx, int graphy, int *termx, int *termy) {
     int new_x = g.o_x+graphx*WIDTH_SCALE_FACTOR;
     int new_y = g.o_y-graphy*HEIGHT_SCALE_FACTOR;
 
-    if (new_x<g.x || new_x>g.x+WIDTH) return -1;
-    if (new_y<g.y || new_y>g.y+HEIGHT) return -1;
+    if (new_x<g.x || new_x>g.x+TERM_WIDTH) return -1;
+    if (new_y<g.y || new_y>=g.y+TERM_HEIGHT) return -1;
     *termx=new_x;
     *termy=new_y;
     return 0;
@@ -157,32 +155,40 @@ int getTermCoords(int graphx, int graphy, int *termx, int *termy) {
 void bounding_box( Sb *buf) {
     move(buf, g.x, g.y);
     append("X", 1);
-    move(buf, g.x+WIDTH-1, g.y);
+    move(buf, g.x+TERM_WIDTH-1, g.y);
     append("X", 1);
-    move(buf, g.x+WIDTH-1, g.y+HEIGHT-1);
+    move(buf, g.x+TERM_WIDTH-1, g.y+TERM_HEIGHT-1);
     append("X", 1);
-    move(buf, g.x, g.y+HEIGHT-1);
+    move(buf, g.x, g.y+TERM_HEIGHT-1);
     append("X", 1);
     move(buf, ORIGIN);
     append("O", 1);
 }
 
-void test_print(Sb *buf, int x,int y){
+void mark_at(Sb *buf, int x,int y){
     int termx,termy;
-    getTermCoords(x, y, &termx, &termy);
-    move(buf, termx,termy);
-    append("*",1);
-}
-void graph(Sb *buf) {
-    move(buf, ORIGIN);
-    append("0",1);
-    for (int x=0; x<WIDTH/2; x++) {
-        int y=x;
-        if (y>HEIGHT) continue;
-        up(buf,y);
-        append("*",1);
+    if (getTermCoords(x, y, &termx, &termy)<0) {
+     //   printf("Out of bounds (%d, %d)", x,y);
+        return; // out of bounds
     }
-    append("&",1);
+    move(buf, termx,termy);
+    append("•",3);
+}
+
+
+void graph(Sb *buf, double (*f)(double x)) {
+    for (int x=-COORD_WIDTH/2; x<=COORD_HEIGHT/2; x++) {
+        double y=f(x);
+        mark_at(buf,roundf(x),roundf(y));
+    }
+}
+
+void implicit_graph(Sb *buf, bool (*f)(double x, double y)) {
+    for (int x=-COORD_WIDTH/2; x<=COORD_WIDTH/2; x++) {
+        for (int y=-COORD_HEIGHT/2; y<=COORD_HEIGHT/2; y++) {
+            if (f(x,y)) mark_at(buf, roundf(x),roundf(y));
+        }
+    }
 }
 
 void restore_term(){
@@ -199,40 +205,42 @@ int init(Sb *buf){
     term.c_lflag &= ~(ICANON | ECHO);
     if(tcsetattr(STDIN_FILENO, TCSANOW, &term) != 0) return -1;
 
-    for (int i=0; i<HEIGHT;i++){
+    for (int i=0; i<TERM_HEIGHT;i++){
         write(STDOUT_FILENO, "\n", 1);
     }
 
     char up_seq[32];
-    int len = snprintf(up_seq, sizeof(up_seq), "\033[%dA", HEIGHT);
+    int len = snprintf(up_seq, sizeof(up_seq), "\033[%dA", TERM_HEIGHT);
     write(STDOUT_FILENO, up_seq, len);
 
     int x,y;
     if (getCursorPosition(&y, &x)<0) return -1;
     g.x=x;
     g.y=y;
-    g.o_x= x + ((WIDTH-1)/2);
-    g.o_y= y + ((HEIGHT-1)/2);
+    g.o_x= x + ((TERM_WIDTH-1)/2);
+    g.o_y= y + ((TERM_HEIGHT-1)/2);
 
     return 0;
 }
 
 void reset_pos(Sb *buf){
-    move(buf, g.x,g.y+HEIGHT);
+    move(buf, g.x,g.y+TERM_HEIGHT);
 }
 
+
+double f(double x) { return sqrt(x*x); }
+
+#define EPS 1
+bool h(double x, double y) { return fabs(9-(x*x + y*y))<=EPS; }
 int main() {
     printf("\n\r");
     Sb buf={0};
     if (init(&buf)<0) exit(1);
     axes(&buf);
-    //graph(&buf);
     bounding_box(&buf);
+    graph(&buf, f);
+    implicit_graph(&buf, h);
     //test_print(&buf, 1, 1);
-    for (int x=-RAW_WIDTH/2; x<RAW_WIDTH/2; x++){
-        int y = 1*x;
-        test_print(&buf, x, y);
-    }
     reset_pos(&buf);
     draw(&buf);
     printf("\n\r");
