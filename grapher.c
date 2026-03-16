@@ -8,7 +8,7 @@
 
 #define WIDTH_SCALE_FACTOR 2   // These are visual scale factors  
 #define HEIGHT_SCALE_FACTOR 1  // These are visual scale factors
-#define GX_SCALE .2            // These are graph zoom scale factor             
+#define GX_SCALE .3            // These are graph zoom scale factor             
 #define GY_SCALE .1            // These are graph zoom scale factor
 
 #define COORD_WIDTH 25 
@@ -109,7 +109,7 @@ void axes(Sb *buf) {
 
     append("\033[38;5;248m", strlen("\033[38;5;248m"));
     for (int i=0; i<TERM_WIDTH; i++) {
-        append("-", 1);
+        append("_", 1);
     }
     space(buf, (TERM_HEIGHT)/2);
 
@@ -177,6 +177,37 @@ void mark_at(Sb *buf, int x,int y){
     append("∙",3);
 }
 
+double round_to_half(double x) {
+    // round to nearest 0.5
+    return roundf(2.0*x)/2.0;
+}
+
+
+void mark_at_precise(Sb *buf, double x, double y) {
+    // ⠁⠂⠄⡀
+    int termx, termy;
+
+    int abs_idx = (int)roundf(y*4.0);
+
+    int graph_x = (int)roundf(x);
+    int graph_y = (int)floor(abs_idx / 4.0);
+
+    if (getTermCoords(graph_x, graph_y, &termx, &termy) < 0) {
+        return; // out of bounds
+    }
+    
+    move(buf, termx, termy);
+
+    int cell_idx = abs_idx % 4;
+    if (cell_idx < 0) cell_idx+=4;
+
+    switch (cell_idx) {
+        case 0: append("⡀", 3); break;
+        case 1: append("⠄", 3); break;
+        case 2: append("⠂", 3); break;
+        case 3: append("⠁", 3); break;
+    }
+}
 
 void graph(Sb *buf, double (*f)(double x)) {
     for (double x=-COORD_WIDTH*GX_SCALE/2; x<COORD_HEIGHT*GX_SCALE/2; x+=1*GX_SCALE) {
@@ -185,10 +216,26 @@ void graph(Sb *buf, double (*f)(double x)) {
     }
 }
 
+void graph_precision(Sb *buf, double (*f)(double x)) {
+    for (double x=-COORD_WIDTH*GX_SCALE/2; x<COORD_HEIGHT*GX_SCALE/2; x+=1*GX_SCALE) {
+        double y=f(x);
+        mark_at_precise(buf,x/GX_SCALE,y/GY_SCALE);
+    }
+}
+
+
 void implicit_graph(Sb *buf, bool (*f)(double x, double y)) {
     for (int x=-COORD_WIDTH/2; x<=COORD_WIDTH/2; x++) {
         for (int y=-COORD_HEIGHT/2; y<=COORD_HEIGHT/2; y++) {
             if (f(x,y)) mark_at(buf, roundf(x),roundf(y));
+        }
+    }
+}
+
+void implicit_graph_precision(Sb *buf, bool (*f)(double x, double y)) {
+    for (int x=-COORD_WIDTH/2; x<=COORD_WIDTH/2; x++) {
+        for (int y=-COORD_HEIGHT/2; y<=COORD_HEIGHT/2; y++) {
+            if (f(x,y)) mark_at_precise(buf, x, y);
         }
     }
 }
@@ -232,19 +279,23 @@ void reset_pos(Sb *buf){
 
 
 double f(double x) { return exp(-pow(x,2.0)); }
+double f2(double x) { return 2*x; }
 #define EPS 1
 bool h(double x, double y) { return fabs(9-(x*x + y*y))<=EPS; }
 bool k(double x, double y) { return x==-9 || y==-8; }
+double linear(double x) { return x;}
 int main() {
     printf("\n\r");
     Sb buf={0};
     if (init(&buf)<0) exit(1);
     axes(&buf);
     bounding_box(&buf);
-    graph(&buf, f);
-    implicit_graph(&buf, h);
-    implicit_graph(&buf, k);
+    // implicit_graph(&buf, h);
+    // implicit_graph(&buf, k);
     //test_print(&buf, 1, 1);
+    graph(&buf, f);
+    // graph_precision(&buf, f);
+    //graph_precision(&buf, f2);
     reset_pos(&buf);
     draw(&buf);
     printf("\n\r");
