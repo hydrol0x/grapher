@@ -1,0 +1,53 @@
+#ifndef GRAPHER_H
+#define GRAPHER_H
+#include <stdlib.h>
+#include <termios.h>
+
+typedef struct {
+    char *items;
+    size_t len;
+} Sb;
+
+typedef struct {
+    double x_range;
+    double y_range;
+
+    double x_inc;
+    double y_inc;
+
+    int term_width;
+    int term_height;
+
+    int term_width_scale;
+    int term_height_scale;
+} GraphOptions;
+
+typedef struct {
+    int o_x;
+    int o_y;
+    int x;
+    int y;
+    struct termios orig_termios;
+    GraphOptions opts;
+} Graph;
+static Graph g;
+
+#define _increment(c_range, t_range) ((double)(c_range)/(t_range))
+#define _new_options_scale(x_range, y_range, term_width, term_height, term_width_scale, term_height_scale) \
+    (GraphOptions){ (x_range), (y_range),\
+                    _increment(x_range, term_width), _increment(y_range, term_height),\
+                    (term_width), (term_height), (term_width_scale), (term_height_scale)\
+                  }
+#define new_options(x_range, y_range, t_width, t_height) _new_options_scale((x_range), (y_range),(t_width), (t_height), 2, 1)
+
+/* Graphical fns */
+void draw(Sb *buf);
+void bounding_box(Sb *buf, GraphOptions *o);
+void graph(Sb *buf, double (*f)(double x), GraphOptions *o);
+void graph_precise(Sb *buf, double (*f)(double x), GraphOptions *o);
+void implicit_graph(Sb *buf, bool (*f)(double x, double y), GraphOptions *o);
+int init(Sb *buf, GraphOptions *o);
+
+#define ORIGIN g.o_x, g.o_y 
+
+#endif // GRAPHER_H

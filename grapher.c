@@ -7,22 +7,7 @@
 #include <stdbool.h>
 #include <stdarg.h>
 
-#define WIDTH_SCALE_FACTOR 2   // These are visual scale factors  
-#define HEIGHT_SCALE_FACTOR 1  // These are visual scale factors
-#define GX_SCALE .3           // These are graph zoom scale factor             
-#define GY_SCALE .1            // These are graph zoom scale factor
-
-#define COORD_WIDTH 25
-#define COORD_HEIGHT 25
-#define TERM_HEIGHT ((COORD_HEIGHT * HEIGHT_SCALE_FACTOR) | 1) // ensure width is scaled correctly and odd
-#define TERM_WIDTH ((COORD_WIDTH * WIDTH_SCALE_FACTOR) | 1) // ensure width is scaled correctly and odd
-
-#define VEC_INIT_CAPACITY 256
-
-typedef struct {
-    char *items;
-    size_t len;
-} Sb;
+#include "grapher.h"
 
 void sb_append(Sb *buf, const char *string, size_t len) {
     // TODO: make based on capacity and resize 2x capacity
@@ -56,39 +41,6 @@ void dbg_format_and_append(const char *fmt, ...) {
 
 #define dbg(fmt, ...) dbg_format_and_append((fmt), __VA_ARGS__)
 
-typedef struct {
-    int o_x;
-    int o_y;
-    int x;
-    int y;
-    struct termios orig_termios;
-} Graph;
-Graph g = {0};
-
-typedef struct {
-    double x_range;
-    double y_range;
-
-    double x_inc;
-    double y_inc;
-
-    int term_width;
-    int term_height;
-
-    int term_width_scale;
-    int term_height_scale;
-} GraphOptions;
-
-// #define tw(x_range, term_width_scale) ((x_range * term_width_scale) | 1)
-// #define th(y_range, term_height_scale) ((y_range * term_height_scale) | 1)
-#define increment(c_range, t_range) ((double)(c_range)/(t_range))
-#define new_options_scale(x_range, y_range, term_width, term_height, term_width_scale, term_height_scale) \
-    (GraphOptions){ (x_range), (y_range),\
-                    increment(x_range, term_width), increment(y_range, term_height),\
-                    (term_width), (term_height), (term_width_scale), (term_height_scale)\
-                  }
-#define new_options(x_range, y_range, t_width, t_height) new_options_scale((x_range), (y_range),(t_width), (t_height), 2, 1)
-
 void up(Sb *buf, int n) {
     char s[32];
     int len = snprintf(s, sizeof(s), "\033[%dA", n);
@@ -119,7 +71,6 @@ void move(Sb *buf, int x, int y) {
     if (len>0) append(s, len);
 }
 
-#define ORIGIN g.o_x, g.o_y 
 
 void space(Sb *buf, int n) {
     for (int i=0; i<n; i++){
@@ -165,8 +116,6 @@ void axes(Sb *buf, GraphOptions *o) {
     }
     append("\033[0m",strlen("\033[0m"));
 }
-
-
 
 void draw(Sb *buf) {
     write(STDOUT_FILENO, buf->items,buf->len);
@@ -224,14 +173,7 @@ void mark_at(Sb *buf, int x,int y, GraphOptions *o){
     append("∙",3);
 }
 
-double round_to_half(double x) {
-    // round to nearest 0.5
-    return roundf(2.0*x)/2.0;
-}
-
-
 void mark_at_precise(Sb *buf, double x, double y, GraphOptions *o) {
-    // ⠁⠂⠄⡀
     int termx, termy;
 
     int abs_idx = (int)roundf((y*4.0)/o->y_inc);
@@ -266,15 +208,13 @@ void graph(Sb *buf, double (*f)(double x), GraphOptions *o) {
     }
 }
 
-void graph_precision(Sb *buf, double (*f)(double x), GraphOptions *o) {
+void graph_precise(Sb *buf, double (*f)(double x), GraphOptions *o) {
     double x_r = o->x_range;
     for (double x=-x_r/2.0; x<x_r/2.0; x+=o->x_inc) {
         double y=f(x);
-       // dbg("(%f, %f)\n", x,y);
         mark_at_precise(buf,x,y, o); 
     }
 }
-
 
 void implicit_graph(Sb *buf, bool (*f)(double x, double y), GraphOptions *o) {
     for (double x=-o->x_range/2; x<=o->x_range/2; x+=o->x_inc) {
@@ -361,7 +301,7 @@ int main(int argc, char **argv) {
    // graph_precision(&buf, trig, &o);
    // graph_precision(&buf, constant, &o);
    // graph_precision(&buf, inverse, &o);
-   graph_precision(&buf, log, &o);
+   graph_precise(&buf, log, &o);
    //graph_precision(&buf, wobly, &o);
    //graph_precision(&buf, polynomial, &o);
     // graph_precision(&buf, linear, &o);
@@ -379,5 +319,6 @@ int main(int argc, char **argv) {
     printf("\n\r");
     printf("X range: [%f, %f]; Y range: [%f, %f]; x-step: %f; y-step: %f\n", -o.x_range/2.0, o.x_range/2.0, -o.y_range/2.0, o.y_range/2.0, o.x_inc, o.y_inc);
 
+    /* Debug Info */
     //draw(&dbg_buf);
 }
