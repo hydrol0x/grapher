@@ -30,7 +30,6 @@ typedef struct {
     struct termios orig_termios;
     GraphOptions opts;
 } Graph;
-static Graph g;
 
 #define _increment(c_range, t_range) ((double)(c_range)/(t_range))
 #define _new_options_scale(x_range, y_range, term_width, term_height, term_width_scale, term_height_scale) \
@@ -42,12 +41,14 @@ static Graph g;
 
 /* Graphical fns */
 void draw(Sb *buf);
-void bounding_box(Sb *buf, GraphOptions *o);
-void graph(Sb *buf, double (*f)(double x), GraphOptions *o);
-void graph_precise(Sb *buf, double (*f)(double x), GraphOptions *o);
-void implicit_graph(Sb *buf, bool (*f)(double x, double y), GraphOptions *o);
-int init(Sb *buf, GraphOptions *o);
+void bounding_box(Sb *buf, Graph *g);
+void graph(Sb *buf, double (*f)(double x), Graph *g);
+void graph_precise(Sb *buf, double (*f)(double x), Graph *g);
+void implicit_graph(Sb *buf, bool (*f)(double x, double y), Graph *g);
+int init(Sb *buf, Graph *g);
+void axes(Sb *buf, Graph *g);
+void restore_term(Graph *g);
 
-#define ORIGIN g.o_x, g.o_y 
+#define ORIGIN g->o_x, g->o_y 
 
 #endif // GRAPHER_H

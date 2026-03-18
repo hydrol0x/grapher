@@ -98,18 +98,19 @@ int getCursorPosition(int *row, int *col) {
 }
 
 
-void axes(Sb *buf, GraphOptions *o) {
-    space(buf, (o->term_height-1)/2);
+void axes(Sb *buf, Graph *g) {
+    GraphOptions o = g->opts;
+    space(buf, (o.term_height-1)/2);
 
     append("\033[38;5;248m", strlen("\033[38;5;248m"));
-    for (int i=0; i<o->term_width; i++) {
+    for (int i=0; i<o.term_width; i++) {
         append("_", 1);
     }
-    space(buf, (o->term_height)/2);
+    space(buf, (o.term_height)/2);
 
     // cursor is now at bottom left
-    forward(buf, (o->term_width-1)/2);
-    for (int i=o->term_height; i>0; i--){
+    forward(buf, (o.term_width-1)/2);
+    for (int i=o.term_height; i>0; i--){
         append("|",1);
         up(buf, 1);
         back(buf, 1);
@@ -122,7 +123,8 @@ void draw(Sb *buf) {
     buf->len=0;
 }
 
-int getTermCoords(int graphx, int graphy, int *termx, int *termy, GraphOptions *o) {
+int getTermCoords(int graphx, int graphy, int *termx, int *termy, Graph *g) {
+    GraphOptions o = g->opts;
     // range is X: [g.x, g.x+WIDTH]
     //          Y: [g.y, g.y+HEIGHT]
     //          (g.x,g.y) ------------- (g.x+WIDTH, g.y)
@@ -139,33 +141,34 @@ int getTermCoords(int graphx, int graphy, int *termx, int *termy, GraphOptions *
     // inc -> c_range / t_range
     // c_range / inc = t_range
 
-    int new_x = g.o_x+(graphx);
-    int new_y = g.o_y-(graphy);
+    int new_x = g->o_x+(graphx);
+    int new_y = g->o_y-(graphy);
     dbg("new_x, new_y: (%d, %d)\n", new_x, new_y);
 
-    if (new_x<g.x || new_x>(g.x+o->term_width)) return -1;
-    if (new_y<g.y || new_y>=(g.y+o->term_height)) return -1;
+    if (new_x<g->x || new_x>(g->x+o.term_width)) return -1;
+    if (new_y<g->y || new_y>=(g->y+o.term_height)) return -1;
     *termx=new_x;
     *termy=new_y;
     return 0;
 }
 
-void bounding_box(Sb *buf, GraphOptions *o) {
-    move(buf, g.x, g.y);
+void bounding_box(Sb *buf, Graph *g) {
+    GraphOptions o = g->opts;
+    move(buf, g->x, g->y);
     append("X", 1);
-    move(buf, g.x+o->term_width-1, g.y);
+    move(buf, g->x+o.term_width-1, g->y);
     append("X", 1);
-    move(buf, g.x+o->term_width-1, g.y+o->term_height-1);
+    move(buf, g->x+o.term_width-1, g->y+o.term_height-1);
     append("X", 1);
-    move(buf, g.x, g.y+o->term_height-1);
+    move(buf, g->x, g->y+o.term_height-1);
     append("X", 1);
     move(buf, ORIGIN);
     append("O", 1);
 }
 
-void mark_at(Sb *buf, int x,int y, GraphOptions *o){
+void mark_at(Sb *buf, int x,int y, Graph *g){
     int termx,termy;
-    if (getTermCoords(x, y, &termx, &termy, o)<0) {
+    if (getTermCoords(x, y, &termx, &termy, g)<0) {
      //   printf("Out of bounds (%d, %d)", x,y);
         return; // out of bounds
     }
@@ -173,16 +176,17 @@ void mark_at(Sb *buf, int x,int y, GraphOptions *o){
     append("∙",3);
 }
 
-void mark_at_precise(Sb *buf, double x, double y, GraphOptions *o) {
+void mark_at_precise(Sb *buf, double x, double y, Graph *g) {
+    GraphOptions o = g->opts;
     int termx, termy;
 
-    int abs_idx = (int)roundf((y*4.0)/o->y_inc);
+    int abs_idx = (int)roundf((y*4.0)/o.y_inc);
 
-    int graph_x = (int)roundf(x/o->x_inc);
+    int graph_x = (int)roundf(x/o.x_inc);
     int graph_y = (int)floor(abs_idx / 4.0);
 
     dbg("graph_x, graph_y: (%f, %f)\t", graph_x, graph_y);
-    if (getTermCoords(graph_x, graph_y, &termx, &termy, o) < 0) {
+    if (getTermCoords(graph_x, graph_y, &termx, &termy, g) < 0) {
         return; // out of bounds
     }
     
@@ -201,63 +205,66 @@ void mark_at_precise(Sb *buf, double x, double y, GraphOptions *o) {
     }
 }
 
-void graph(Sb *buf, double (*f)(double x), GraphOptions *o) {
-    for (double x=-o->x_range/2; x<o->x_range/2; x+=o->x_inc) {
+void graph(Sb *buf, double (*f)(double x), Graph *g) {
+    GraphOptions o = g->opts;
+    for (double x=-o.x_range/2; x<o.x_range/2; x+=o.x_inc) {
         double y=f(x);
-        mark_at(buf,(int)roundf(x),(int)roundf(y), o);
+        mark_at(buf,(int)roundf(x/o.x_inc),(int)roundf(y/o.y_inc), g);
     }
 }
 
-void graph_precise(Sb *buf, double (*f)(double x), GraphOptions *o) {
-    double x_r = o->x_range;
-    for (double x=-x_r/2.0; x<x_r/2.0; x+=o->x_inc) {
+void graph_precise(Sb *buf, double (*f)(double x), Graph *g) {
+    GraphOptions o = g->opts;
+    double x_r = o.x_range;
+    for (double x=-x_r/2.0; x<x_r/2.0; x+=o.x_inc) {
         double y=f(x);
-        mark_at_precise(buf,x,y, o); 
+        mark_at_precise(buf,x,y, g); 
     }
 }
 
-void implicit_graph(Sb *buf, bool (*f)(double x, double y), GraphOptions *o) {
-    for (double x=-o->x_range/2; x<=o->x_range/2; x+=o->x_inc) {
-        for (double y=-o->y_range/2; y<=o->y_range/2; y+=o->y_inc) {
-            if (f(x,y)) mark_at_precise(buf,x,y,o);
+void implicit_graph(Sb *buf, bool (*f)(double x, double y), Graph *g) {
+    GraphOptions o = g->opts;
+    for (double x=-o.x_range/2; x<=o.x_range/2; x+=o.x_inc) {
+        for (double y=-o.y_range/2; y<=o.y_range/2; y+=o.y_inc) {
+            if (f(x,y)) mark_at_precise(buf,x,y,g);
         }
     }
 }
 
-void restore_term(){
-    tcsetattr(STDIN_FILENO, TCSANOW, &g.orig_termios);
+void restore_term(Graph *g){
+    tcsetattr(STDIN_FILENO, TCSANOW, &g->orig_termios);
 }
 
-int init(Sb *buf, GraphOptions *o){
+int init(Sb *buf, Graph *g){
+    GraphOptions o = g->opts;
     struct termios term;
 
-    if(tcgetattr(STDIN_FILENO, &g.orig_termios) != 0) return -1;
-    atexit(restore_term);
+    if(tcgetattr(STDIN_FILENO, &g->orig_termios) != 0) return -1;
 
-    term = g.orig_termios;
+    term = g->orig_termios;
     term.c_lflag &= ~(ICANON | ECHO);
     if(tcsetattr(STDIN_FILENO, TCSANOW, &term) != 0) return -1;
 
-    for (int i=0; i<o->term_height;i++){
+    for (int i=0; i<o.term_height;i++){
         write(STDOUT_FILENO, "\n", 1);
     }
 
     char up_seq[32];
-    int len = snprintf(up_seq, sizeof(up_seq), "\033[%dA", o->term_height);
+    int len = snprintf(up_seq, sizeof(up_seq), "\033[%dA", o.term_height);
     write(STDOUT_FILENO, up_seq, len);
 
     int x,y;
     if (getCursorPosition(&y, &x)<0) return -1;
-    g.x=x;
-    g.y=y;
-    g.o_x= x + ((o->term_width-1)/2);
-    g.o_y= y + ((o->term_height-1)/2);
+    g->x=x;
+    g->y=y;
+    g->o_x= x + ((o.term_width-1)/2);
+    g->o_y= y + ((o.term_height-1)/2);
 
     return 0;
 }
 
-void reset_pos(Sb *buf, GraphOptions *o){
-    move(buf, g.x,g.y+o->term_height);
+void reset_pos(Sb *buf, Graph *g){
+    move(buf, g->x,g->y+g->opts.term_height);
 }
 
 #define PI 3.14
@@ -278,42 +285,27 @@ double polynomial(double x) { return (x+2)*(x+3)*(x+4)*(x+5)*(x+6);}
 bool x_pi_2(double x, double y) {return fabs(x-PI/2.0)<=EPS;}
 
 int main(int argc, char **argv) {
-    GraphOptions o = new_options(5, 5, 160, 50);
-    // GraphOptions o = new_options(25, 25, 1, 1);
-    // if (argc > 1) {
-    //     o.x_range=atoi(argv[1]);
-    //     o.y_range=atoi(argv[2]);
-    //     o.x_scale=atof(argv[3]);
-    //     o.y_scale=atof(argv[4]);
-    // }
+    GraphOptions o = new_options(10, 10, 50, 25);
+    Graph g = {0};
+    g.opts = o;
 
     printf("\n\r");
     /* Initialize */
     Sb buf={0};
-    if (init(&buf, &o)<0) exit(1);
-    axes(&buf, &o);
-    bounding_box(&buf, &o);
+    if (init(&buf, &g)<0) {
+        restore_term(&g);
+        exit(1);
+    }
+    axes(&buf, &g);
+    bounding_box(&buf, &g);
 
-    
-
-    /* -- Functions -- */
-//    graph_precision(&buf, parabola, &o);
-   // graph_precision(&buf, trig, &o);
-   // graph_precision(&buf, constant, &o);
-   // graph_precision(&buf, inverse, &o);
-   graph_precise(&buf, log, &o);
-   //graph_precision(&buf, wobly, &o);
-   //graph_precision(&buf, polynomial, &o);
-    // graph_precision(&buf, linear, &o);
-   // implicit_graph(&buf, x_pi_2, &o);
-   // implicit_graph(&buf, circle, &o);
-    // graph_precision(&buf, linear, &o);
-    // graph_precision(&buf, f2);
-    //graph_precision(&buf, f3);
+    /* -- Graph Functions -- */
+   graph_precise(&buf, sin, &g);
 
     /* Draw */
-    reset_pos(&buf, &o);
+    reset_pos(&buf, &g);
     draw(&buf);
+    restore_term(&g);
 
     /* Graph Info */
     printf("\n\r");
