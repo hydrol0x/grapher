@@ -49,6 +49,19 @@ int init(Sb *buf, Graph *g);
 void axes(Sb *buf, Graph *g);
 void restore_term(Graph *g);
 
+#define new_graph_p(x_range, y_range, t_width, t_height) ((Graph){ .opts = new_options( ( x_range ), ( y_range ), ( t_width ), ( t_height )) })
+
+#ifdef GRAPHER_ALIAS
+#define  DRAW() draw(buf)
+#define  BOUNDING_BOX() bounding_box(buf, g)
+#define  GRAPH(f) graph(buf, f, g)
+#define  GRAPH_PRECISE(f) graph_precise(buf, f, g)
+#define  IMPLICIT_GRAPH(f) implicit_graph(buf, f, g)
+#define  INIT() init(buf, g)
+#define  AXES() axes(buf, g)
+#define  RESTORE_TERM() restore_term(g)
+#endif // GRAPHER_ALIAS
+
 #define ORIGIN g->o_x, g->o_y 
 
 #endif // GRAPHER_H
